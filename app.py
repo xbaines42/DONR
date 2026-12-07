@@ -255,15 +255,44 @@ def pledge_status(rid):
     flash("Pledge status updated.","success"); return redirect(url_for("dashboard"))
 
 
+
 @app.route("/reports")
 @role_required("organization")
 def reports():
-    uid=session["user_id"]
-    totals=query_one("SELECT COUNT(*) listing_count, SUM(status='received') received_count, SUM(status='pledged') pledged_count FROM donation_records r JOIN donation_listings d ON d.id=r.listing_id WHERE d.organization_id=%s",(uid,))
-    hours=query_one("SELECT COALESCE(SUM(s.hours_completed),0) hours_total, COUNT(*) volunteer_count FROM volunteer_signups s JOIN opportunities o ON o.id=s.opportunity_id WHERE o.organization_id=%s AND s.status='attended'",(uid,))
-    by_category=query_all("SELECT d.category,COUNT(r.id) pledges FROM donation_listings d LEFT JOIN donation_records r ON r.listing_id=d.id WHERE d.organization_id=%s GROUP BY d.category",(uid,))
-    return render_template("reports.html",totals=totals,hours=hours,by_category=by_category)
+    uid = session["user_id"]
 
+    totals = query_one("""
+        SELECT COUNT(r.id) AS listing_count,
+        COALESCE(SUM(r.status='received'), 0) AS received_count,
+        COALESCE(SUM(r.status='pledged'), 0) AS pledged_count
+        FROM donation_records r
+        JOIN donation_listings d ON d.id=r.listing_id
+        WHERE d.organization_id=%s
+    """, (uid,))
+
+    hours = query_one("""
+        SELECT COALESCE(SUM(s.hours_completed), 0) AS hours_total,
+        COUNT(*) AS volunteer_count
+        FROM volunteer_signups s
+        JOIN opportunities o ON o.id=s.opportunity_id
+        WHERE o.organization_id=%s
+        AND s.status='attended'
+    """, (uid,))
+
+    by_category = query_all("""
+        SELECT d.category, COUNT(r.id) AS pledges
+        FROM donation_listings d
+        LEFT JOIN donation_records r ON r.listing_id=d.id
+        WHERE d.organization_id=%s
+        GROUP BY d.category
+    """, (uid,))
+
+    return render_template(
+        "reports.html",
+        totals=totals,
+        hours=hours,
+        by_category=by_category
+    )
 
 @app.route("/recommendations")
 @login_required
